@@ -100,7 +100,13 @@ async function answer(p, tk, right) {
     }
   } else if (tk.type === 'mark') {
     const targets = (tk.text.match(/\[([^\]]+)\]/g) || []).map(x => x.slice(1, -1));
-    if (right) for (const w of targets) await clickText(p, '.w', w);
+    if (right) {
+      // falsche Markierungen aus einem früheren Versuch wieder lösen
+      const wrongOn = await p.$$eval('.w[aria-pressed="true"]', (els, tg) => els.map((e, i) => tg.includes(e.textContent.trim()) ? -1 : i).filter(i => i >= 0), targets);
+      const on = await p.$$('.w[aria-pressed="true"]');
+      for (const i of wrongOn) await on[i].click();
+      for (const w of targets) await clickText(p, '.w', w);
+    }
     else { const words = tk.text.replace(/\[[^\]]+\]/g, '').match(/[A-Za-z]+/g); await clickText(p, '.w', words[words.length - 1]); }
   } else if (tk.type === 'write') {
     await p.click('textarea.write');
@@ -122,7 +128,9 @@ async function noOverflow(p, label) {
   ok(imgs.every(i => i.alt >= 5), label + ': Bild ohne Alternativtext');
 
 }
+const PRACTICE = !!(S.settings || {}).practice;
 async function start(p, name) {
+  if (PRACTICE) { ok(!(await p.$('#ab-name')), 'Übungsmodus: Namensfeld vorhanden'); await goTo(p, 'start'); return; }
   await p.fill('#ab-name', name);
   const cls = await p.$('#ab-cls'); if (cls) await cls.fill(S.class || '2A');
   const segs = await p.$$('[data-cls]'); if (segs.length) await segs[0].click();
@@ -175,13 +183,83 @@ print(json.dumps({'P':json.loads(raw),'sum':str(m['/Keywords'])=='ab-sum:'+want,
   return JSON.parse(out.toString());
 }
 
+
+async function practiceTests(b, tmp) {
+  const flowCount = async p => p.evaluate(() => document.querySelectorAll('.rv').length);
+  /* P1: alles richtig, Fertig, Auswertung, Nochmal üben */
+  {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
+    const p = await open(ctx);
+    ok(p._errs.length === 0, 'Konsole beim Laden: ' + p._errs.join(' | '));
+    const startTxt = await p.evaluate(() => document.body.innerText);
+    ok(!/PDF|record|Protokoll|without AI|ohne KI/i.test(startTxt), 'Übungsmodus: Startbildschirm erwähnt PDF, Protokoll oder Selbstständigkeitserklärung');
+    await start(p, 'Anna');
+    let st = await state(p);
+    ok(st && st.status === 'run' && /^[A-Z2-9]{6}$/.test(st.code), 'Startzustand/Variantencode fehlt');
+    const code1 = st.code;
+    const seen = await playThrough(p, 'right');
+    const nonInfo = seen.filter(id => TASKS[id].type !== 'info');
+    ok(await p.isVisible('[data-act="handin"]'), 'Übungsmodus: Fertig-Knopf fehlt');
+    let downloads = 0; p.on('download', () => downloads++);
+    await goTo(p, 'handin'); await p.click('.modal [data-act="yes"]'); await p.waitForTimeout(800);
+    ok(downloads === 0, 'Übungsmodus: es wurde trotzdem eine Datei heruntergeladen');
+    st = await state(p);
+    ok(st.status === 'done', 'Übungsmodus: nach Fertig nicht abgeschlossen');
+    ok((await flowCount(p)) === nonInfo.length, 'Auswertung: ' + (await flowCount(p)) + ' Karten statt ' + nonInfo.length);
+    const hero = await p.evaluate(() => document.querySelector('.hero').innerText);
+    ok(hero.includes(String(META.autoMax)) && /100 %/.test(hero), 'Auswertung: volle Punkte nicht angezeigt: ' + hero.slice(0, 120));
+    ok((await p.$$('.rv .rv-no')).length === 0, 'Auswertung: bei allem richtig trotzdem Fehler markiert');
+    const writes = nonInfo.filter(id => TASKS[id].type === 'write');
+    for (const id of writes) if (TASKS[id].model) ok(!!(await p.$('[data-rv="' + id + '"] .rv-model')), id + ': Mustertext fehlt in der Auswertung');
+    for (const id of nonInfo) if (TASKS[id].explain) ok(!!(await p.$('[data-rv="' + id + '"] .rv-why')), id + ': Erklärung fehlt in der Auswertung');
+    await p.reload(); await p.waitForTimeout(250);
+    ok((await flowCount(p)) === nonInfo.length, 'Auswertung nach Neuladen nicht mehr da');
+    await goTo(p, 'again'); await p.click('.modal [data-act="yes"]'); await p.waitForTimeout(200);
+    st = await state(p);
+    ok(st && st.status === 'run' && st.code !== code1 && st.restarts === 1, 'Nochmal üben: kein neuer Variantencode oder Neustart nicht gezählt');
+    ok(!!(await curTask(p)), 'Nochmal üben: keine Aufgabe sichtbar');
+    const ext = p._reqs.filter(u => !u.startsWith('file://') && !u.startsWith('blob:') && !u.startsWith('data:'));
+    ok(ext.length === 0, 'Netzwerkzugriffe: ' + ext.join(', '));
+    ok(p._errs.length === 0, 'Konsole: ' + p._errs.join(' | '));
+    await ctx.close();
+  }
+  /* P2: erst falsch, dann richtig */
+  {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
+    const p = await open(ctx);
+    await start(p, 'Ben');
+    await playThrough(p, 'wrong');
+    await goTo(p, 'handin'); await p.click('.modal [data-act="yes"]'); await p.waitForTimeout(200);
+    const hero = await p.evaluate(() => document.querySelector('.hero').innerText);
+    ok(!/100 %/.test(hero), 'Auswertung nach Fehlern zeigt trotzdem 100 %');
+    ok(p._errs.length === 0, 'Konsole (falsch/richtig): ' + p._errs.join(' | '));
+    await ctx.close();
+  }
+  /* P3: nichts beantworten, gleich fertig: alle Lösungen sichtbar */
+  {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
+    const p = await open(ctx);
+    await start(p, 'Cem');
+    await goTo(p, 'ov'); await goTo(p, 'tosum'); await goTo(p, 'handin'); await p.click('.modal [data-act="yes"]'); await p.waitForTimeout(200);
+    const sols = (await p.$$('.rv .sol')).length + (await p.$$('.rv .rv-miss')).length + (await p.$$('.rv .rv-ok')).length;
+    ok(sols > 0, 'Auswertung ohne Antworten zeigt keine Lösungen');
+    const hero = await p.evaluate(() => document.querySelector('.hero').innerText);
+    ok(/\b0 %/.test(hero), 'Auswertung ohne Antworten zeigt nicht 0 %');
+    if (shotsDir) await p.screenshot({ path: path.join(shotsDir, 'laptop_auswertung_leer.png'), fullPage: true });
+    ok(p._errs.length === 0, 'Konsole (leer): ' + p._errs.join(' | '));
+    await ctx.close();
+  }
+}
+
 (async () => {
   const b = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
   const tmp = fs.mkdtempSync('/tmp/abtest-');
   if (shotsDir) fs.mkdirSync(shotsDir, { recursive: true });
 
+  /* Übungsmodus: eigener Ablauf ohne Namen, PDF und Überwachung */
+  if (PRACTICE) await practiceTests(b, tmp);
   /* 1: alles richtig, mit Hinweis, Pause, Fenster verlassen, Einfügen, Kopieren, Neuladen */
-  {
+  if (!PRACTICE) {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
     const p = await open(ctx);
     ok(p._errs.length === 0, 'Konsole beim Laden: ' + p._errs.join(' | '));
@@ -302,7 +380,7 @@ print(json.dumps({'P':json.loads(raw),'sum':str(m['/Keywords'])=='ab-sum:'+want,
   }
 
   /* 2: Fehler, zweiter Versuch, Lösung, Weg basis, Neustart */
-  {
+  if (!PRACTICE) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true, isMobile: true, hasTouch: true });
     const p = await open(ctx);
     await start(p, 'Ben');
@@ -355,7 +433,7 @@ print(json.dumps({'P':json.loads(raw),'sum':str(m['/Keywords'])=='ab-sum:'+want,
   }
 
   /* 3: Modus "end" (Rückmeldung erst nach der Abgabe) mit derselben Datei, umgebaut */
-  {
+  if (!PRACTICE) {
     const endSheet = JSON.parse(JSON.stringify(S)); endSheet.id = S.id + '-end'; endSheet.settings = Object.assign({}, S.settings, { feedback: 'end' }); endSheet.lang = 'de'; endSheet.class = null; endSheet.classes = null;
     const sp = path.join(path.dirname(path.resolve(sheetPath)), '.test-end-' + process.pid + '.json'); fs.writeFileSync(sp, JSON.stringify(endSheet));
     try { execFileSync('python3', [path.join(ROOT, 'tools', 'build.py'), sp, '--salt', 'test', '--out', tmp]); } finally { fs.unlinkSync(sp); }
@@ -384,7 +462,7 @@ print(json.dumps({'P':json.loads(raw),'sum':str(m['/Keywords'])=='ab-sum:'+want,
   }
 
   /* 3b: Zuordnen und Sortieren nur mit der Tastatur */
-  {
+  if (!PRACTICE) {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
     const p = await open(ctx);
     await start(p, 'Eva');
@@ -427,6 +505,11 @@ print(json.dumps({'P':json.loads(raw),'sum':str(m['/Keywords'])=='ab-sum:'+want,
     }
     await noOverflow(p, vp.n + ' Abgabe');
     if (shotsDir) await p.screenshot({ path: path.join(shotsDir, vp.n + '_99_abgabe.png'), fullPage: true });
+    if (PRACTICE) {
+      await goTo(p, 'handin'); await p.click('.modal [data-act="yes"]'); await p.waitForTimeout(200);
+      await noOverflow(p, vp.n + ' Auswertung');
+      if (shotsDir) await p.screenshot({ path: path.join(shotsDir, vp.n + '_99b_auswertung.png'), fullPage: true });
+    }
     ok(p._errs.length === 0, vp.n + ': ' + p._errs.join(' | '));
     await ctx.close();
   }

@@ -240,3 +240,23 @@ table.sum td.n{text-align:right;white-space:nowrap}
   body *{display:none!important}
   body::after{content:"Drucken ist bei diesem Arbeitsblatt deaktiviert. Die Abgabe erfolgt als PDF über den Knopf am Ende.";display:block;padding:40px;font:16px sans-serif}
 }
+/* Übungsmodus: Gesamtauswertung */
+.rv-title{margin:28px 0 6px}
+.rv-st{margin:22px 0 8px;font-size:1.05rem;color:var(--accent-ink)}
+.rv{margin:0 0 12px}
+.rv-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.rv-head h4{margin:0;font-size:1rem}
+.chip.ok{color:var(--ok);border-color:var(--ok)}
+.chip.no{color:var(--no);border-color:var(--no)}
+.rv-ok{color:var(--ok);font-weight:700}
+.rv-no{color:var(--no);text-decoration:line-through;text-decoration-thickness:1.5px}
+.rv-miss{color:var(--ok);font-weight:700;text-decoration:underline dotted;text-underline-offset:3px}
+.rv .gaptext{line-height:2}
+.rv-fb,.rv-opts{margin:6px 0 0;padding-left:1.2em}
+.rv-opts{list-style:none;padding-left:0}
+.rv-opts li{margin:3px 0}
+.rv-tab td{padding:3px 14px 3px 0;vertical-align:top}
+.rv-mark{line-height:1.9}
+.rv-text{white-space:pre-wrap;background:var(--panel-2);border-radius:8px;padding:10px 12px}
+.rv-model{white-space:normal}
+.rv-why{margin-top:10px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;font-size:.95rem}

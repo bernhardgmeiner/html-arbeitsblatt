@@ -123,6 +123,9 @@
   const HELP_DE = LANG === 'en' && S.helpDe !== false;
   const SUBMIT_TO = S.submitTo || 'Google Classroom';
   const INSTANT = CFG.feedback !== 'end';
+  /* Übungsmodus: kein Name, kein PDF, keine Überwachung; am Ende Gesamtauswertung mit Lösungen und Erklärungen */
+  const PRACTICE = !!CFG.practice;
+  if (PRACTICE) { CFG.selfDeclaration = false; Object.keys(SURV).forEach(k => { SURV[k] = false; }); }
 
   /* ---------- Texte ---------- */
   const L = {
@@ -203,6 +206,31 @@
       pending: 'Deine Lehrperson bewertet noch {n} Punkte.', readOn: 'Lies das, dann geht es weiter.', newPath: 'Die nächsten Aufgaben passen zu dem, was du bisher gezeigt hast.'
     }
   };
+  const LP = {
+    en: {
+      open: 'At the end you can compare your writing with a model text.',
+      practiceEnd: 'When you are ready, tap Finish. Then you see all answers and explanations. Nothing goes to your teacher.',
+      toEnd: 'Finish', sumTitle: 'Finish', sumIntro: 'Check the list. When you tap Finish, you see all answers and explanations.',
+      handIn: 'Finish and show results', sureH: 'Finish now?', sureP: 'After this you cannot change your answers. You can practise again with new tasks.', sureYes: 'Finish',
+      doneH: 'Well done!', doneP: 'You got {a} of {b} points ({p} %). Below you find every task with the correct answers and explanations.',
+      welcome: 'Welcome back!', restartP: 'All your answers will be deleted.', teacherMarks: 'At the end you get a model text to compare.', stTeacher: 'written',
+      again: 'Practise again with new tasks', review: 'All answers and explanations', why: 'Why?', model: 'Model text', yourText: 'Your text',
+      yourPick: 'your answer', againH: 'Practise again?', againP: 'You get new tasks. Your answers from this round will be deleted.', againYes: 'Start again',
+      missed: 'You did not mark this word.', words2: '{n} words'
+    },
+    de: {
+      open: 'Am Ende kannst du deinen Text mit einem Mustertext vergleichen.',
+      practiceEnd: 'Wenn du fertig bist, schließ das Blatt ganz am Ende ab. Dann siehst du alle Lösungen und Erklärungen. Nichts davon geht an deine Lehrperson.',
+      toEnd: 'Fertig', sumTitle: 'Fertig', sumIntro: 'Schau die Liste durch. Wenn du abschließt, siehst du alle Lösungen und Erklärungen.',
+      handIn: 'Fertig, Ergebnis zeigen', sureH: 'Jetzt fertig?', sureP: 'Danach kannst du deine Antworten nicht mehr ändern. Du kannst aber mit neuen Aufgaben noch einmal üben.', sureYes: 'Fertig',
+      doneH: 'Gut gemacht!', doneP: 'Du hast {a} von {b} Punkten ({p} %). Unten findest du jede Aufgabe mit den richtigen Antworten und Erklärungen.',
+      welcome: 'Willkommen zurück!', restartP: 'Alle Antworten werden gelöscht.', teacherMarks: 'Am Ende bekommst du einen Mustertext zum Vergleichen.', stTeacher: 'geschrieben',
+      again: 'Noch einmal üben, mit neuen Aufgaben', review: 'Alle Lösungen und Erklärungen', why: 'Warum?', model: 'Mustertext', yourText: 'Dein Text',
+      yourPick: 'deine Antwort', againH: 'Noch einmal üben?', againP: 'Du bekommst neue Aufgaben. Deine Antworten aus dieser Runde werden gelöscht.', againYes: 'Neu beginnen',
+      missed: 'Dieses Wort hast du nicht markiert.', words2: '{n} Wörter'
+    }
+  };
+  if (PRACTICE) { Object.assign(L.en, LP.en); Object.assign(L.de, LP.de); }
   const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : '{' + k + '}'));
   const t = (k, v) => fill(L[LANG][k] != null ? L[LANG][k] : L.de[k], v);
   const tde = (k, v) => fill(L.de[k], v);
@@ -842,7 +870,7 @@
     if (CFG.allowPause) rules.push(tb('pause'));
     if (CFG.allowSkip) rules.push(tb('skip'));
     if (Object.values(TASKS).some(isTeacher)) rules.push(tb('open'));
-    rules.push(tb('submit', { to: SUBMIT_TO }));
+    rules.push(PRACTICE ? tb('practiceEnd') : tb('submit', { to: SUBMIT_TO }));
     m.appendChild(el('section', { class: 'card' }, '<h2>' + tb('how') + '</h2><ul class="rules">' + rules.map(r => '<li>' + r + '</li>').join('') + '</ul>'));
     const logs = [];
     if (SURV.time) logs.push(tb('logTime'));
@@ -851,6 +879,11 @@
     if (SURV.copy) logs.push(tb('logCopy'));
     if (logs.length) { logs.push(tb('logPdf')); m.appendChild(el('div', { class: 'notice' }, '<b>' + tb('logHead') + '</b><ul style="margin:.4em 0 0;padding-left:1.2em">' + logs.map(x => '<li>' + x + '</li>').join('') + '</ul>')); }
     if (!canStore) m.appendChild(el('div', { class: 'notice' }, tb('noStore')));
+    if (PRACTICE) {
+      root.appendChild(m);
+      root.appendChild(actions(['|', btn(esc(t('go')), 'accent', () => { startPractice(); }, { 'data-act': 'start' })]));
+      return;
+    }
     const form = el('section', { class: 'card' }, '<h2>' + tb('who') + '</h2>');
     form.insertAdjacentHTML('beforeend', '<label class="field" for="ab-name">' + tb('name') + '</label><input class="text" id="ab-name" autocomplete="given-name" maxlength="40"><div class="small" style="margin-top:4px">' + tb('nameHelp') + '</div>');
     const classes = S.classes || (S.class ? [S.class] : null);
@@ -876,6 +909,11 @@
     }, { 'data-act': 'start' })]));
   }
 
+  function startPractice() {
+    state = newState('', S.class || (S.classes || [])[0] || '', null);
+    log('start', { ua: navigator.userAgent.slice(0, 160), w: window.innerWidth, h: window.innerHeight });
+    go('task', 0);
+  }
   function renderWelcome() {
     root.appendChild(header(false));
     const m = el('main');
@@ -1064,7 +1102,7 @@
       const auto = ts.filter(x => !isTeacher(x)), teach = ts.filter(isTeacher);
       let p = '';
       if (withPts) p = auto.length ? fmtPts(auto.reduce((s, x) => s + earned(x), 0)) + ' / ' + fmtPts(auto.reduce((s, x) => s + maxPts(x), 0)) : '';
-      if (withPts && teach.length) p += (p ? ' + ' : '') + fmtPts(teach.reduce((s, x) => s + maxPts(x), 0)) + ' ' + (LANG === 'de' ? '(Lehrperson)' : '(teacher)');
+      if (withPts && teach.length && !PRACTICE) p += (p ? ' + ' : '') + fmtPts(teach.reduce((s, x) => s + maxPts(x), 0)) + ' ' + (LANG === 'de' ? '(Lehrperson)' : '(teacher)');
       h += '<tr><td>' + esc(st.title) + '</td><td>' + done + ' / ' + ts.length + '</td>' + (withPts ? '<td class="n">' + p + '</td>' : '') + '</tr>';
     });
     const tt = totals();
@@ -1079,16 +1117,109 @@
     if (!INSTANT) { // im Modus "end" erst jetzt auswerten
       flow().forEach(x => { if (x.locked || isInfo(x.t) || isTeacher(x.t)) return; const st = TS(x.t.id); if (!hasResp(x.t, st.resp)) { st.items = null; st.f = 0; st.raw = 0; return; } const g = TYPES[x.t.type].grade(x.t, st.resp, null); st.att = 1; st.items = g.items; st.f = g.f; st.raw = g.f; st.final = true; });
     }
+    if (PRACTICE) finalizeAll();
     state.status = 'done'; state.submittedAt = now(); log('abgabe');
     save();
-    downloadPdf();
-    render();
+    if (!PRACTICE) downloadPdf();
+    render(); window.scrollTo(0, 0);
   }
   function fileName() {
     const clean = s => String(s).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
     return clean(S.fileTitle || S.id) + '_' + clean(state.name) + '_' + clean(state.cls) + '.pdf';
   }
+  /* Übungsmodus: alles, was noch nicht abgeschlossen ist, jetzt auswerten (ungeprüft = wie erster Versuch) */
+  function finalizeAll() {
+    flow().forEach(x => {
+      if (x.locked || isInfo(x.t) || isTeacher(x.t)) return;
+      const st = TS(x.t.id); if (st.final) return;
+      if (!hasResp(x.t, st.resp)) { st.items = null; st.f = 0; st.raw = 0; st.final = true; return; }
+      const g = TYPES[x.t.type].grade(x.t, st.resp, st);
+      const raw = st.att > 0 ? Math.min(g.f, Math.max(st.raw || 0, g.f * CFG.laterFactor)) : g.f;
+      st.items = g.items; st.f = g.f; st.raw = raw; st.att = Math.max(1, st.att || 0); st.final = true;
+    });
+  }
+  function rvGaps(tk, s) {
+    const g = parseGaps(tk), items = s.items || [], resp = s.resp || [];
+    let n = 0;
+    const ph = String(tk.text).replace(/\{\{(.+?)\}\}/g, () => '\u0001' + (n++) + '\u0002');
+    const fbs = [];
+    const html = md(ph).replace(/\u0001(\d+)\u0002/g, (_, i) => {
+      i = +i; const gp = g[i], it = items[i] || {}, given = String(resp[i] || '').trim();
+      const right = gp.pick ? gp.ok.map(j => gp.opts[j]).join(' / ') : gp.ans[0];
+      const num = g.length > 1 ? '<span class="gapnum">' + (i + 1) + '</span>' : '';
+      if (it.ok === true) return '<span class="rv-ok">' + esc(given) + '</span>' + num;
+      if (it.fb) fbs.push((g.length > 1 ? (i + 1) + ': ' : '') + mdInline(it.fb));
+      return '<span class="rv-no">' + (given ? esc(given) : '—') + '</span> <span class="sol">✓ ' + esc(right) + '</span>' + num;
+    });
+    return '<div class="gaptext">' + html + '</div>' + (fbs.length ? '<ul class="rv-fb">' + fbs.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '');
+  }
+  function rvChoice(tk, s) {
+    const chosen = s.resp || [];
+    return '<ul class="rv-opts">' + tk.options.map((o, i) => {
+      const pick = chosen.includes(i);
+      const cls = o.ok ? 'rv-ok' : (pick ? 'rv-no' : '');
+      return '<li><span class="' + cls + '">' + (o.ok ? '✓ ' : '') + mdInline(o.t) + '</span>' + (pick ? ' <span class="small">(' + esc(t('yourPick')) + ')</span>' : '') + (pick && !o.ok && o.fb ? '<div class="small">' + mdInline(o.fb) + '</div>' : '') + '</li>';
+    }).join('') + '</ul>';
+  }
+  function rvMatch(tk, s) {
+    const resp = s.resp || [];
+    return '<table class="rv-tab">' + tk.pairs.map((p, i) => {
+      const given = resp[i] == null ? null : TYPES.match.label(tk, resp[i]);
+      const ok = given === p[1];
+      return '<tr><td>' + mdInline(p[0]) + '</td><td>' + (ok ? '<span class="rv-ok">' + esc(given) + '</span>' : '<span class="rv-no">' + (given == null ? '—' : esc(given)) + '</span> <span class="sol">✓ ' + esc(p[1]) + '</span>') + '</td></tr>';
+    }).join('') + '</table>';
+  }
+  function rvMark(tk, s) {
+    const chosen = s.resp || [];
+    return '<p class="rv-mark">' + parseMark(tk).map(x => {
+      if (x.br) return '<br><br>';
+      if (!x.w) return esc(x.s);
+      const pick = chosen.includes(x.i);
+      if (x.target) return '<span class="' + (pick ? 'rv-ok' : 'rv-miss') + '"' + (pick ? '' : ' title="' + esc(t('missed')) + '"') + '>' + esc(x.s) + '</span>';
+      return pick ? '<span class="rv-no">' + esc(x.s) + '</span>' : esc(x.s);
+    }).join('') + '</p>';
+  }
+  function rvWrite(tk, s) {
+    const r = s.resp || {}, n = countWords(r.text);
+    let h = '<p class="small"><b>' + esc(t('yourText')) + '</b> · ' + esc(t('words2', { n })) + '</p><div class="rv-text">' + (r.text ? esc(r.text) : '—') + '</div>';
+    if (tk.model) h += '<p class="small" style="margin-top:12px"><b>' + esc(t('model')) + '</b></p><div class="rv-text rv-model">' + md(tk.model) + '</div>';
+    return h;
+  }
+  function reviewHtml() {
+    let h = '';
+    STATIONS.forEach(st => {
+      if (!stationVisible(st) || stationLocked(st)) return;
+      const ts = taskList(st).filter(x => !isInfo(x)); if (!ts.length) return;
+      h += '<h3 class="rv-st">' + esc(st.title) + '</h3>';
+      ts.forEach(tk => {
+        const s = state.tasks[tk.id] || {}, ty = tk.type;
+        const max = maxPts(tk), got = earned(tk);
+        const chip = isTeacher(tk) || !max ? '' : '<span class="chip ' + (got >= max - 0.001 ? 'ok' : 'no') + '">' + fmtPts(got) + ' / ' + fmtPts(max) + '</span>';
+        let body = ty === 'gaps' ? rvGaps(tk, s) : ty === 'choice' ? rvChoice(tk, s) : ty === 'match' ? rvMatch(tk, s) : ty === 'mark' ? rvMark(tk, s) : ty === 'write' ? rvWrite(tk, s)
+          : '<p class="small">' + esc(plain(TYPES[ty].answer(tk, s))) + '</p><p class="sol" style="white-space:normal">✓ ' + esc(plain(TYPES[ty].solution(tk))) + '</p>';
+        const why = tk.explain ? '<div class="rv-why"><b>' + esc(t('why')) + '</b> ' + mdInline(tk.explain) + deLine(tk, 'explain') + '</div>' : '';
+        h += '<section class="card rv" data-rv="' + esc(tk.id) + '"><div class="rv-head"><h4>' + esc(tk.title || t('task')) + '</h4>' + chip + '</div>' + (tk.prompt ? '<p class="small">' + mdInline(tk.prompt) + '</p>' : '') + body + why + '</section>';
+      });
+    });
+    return h;
+  }
+  function renderPracticeDone() {
+    root.appendChild(header(false));
+    const m = el('main'), tt = totals(), pct = tt.autoMax ? Math.round(tt.auto / tt.autoMax * 100) : 0;
+    m.appendChild(el('section', { class: 'hero' }, '<h1>' + esc(t('doneH')) + '</h1><p>' + tb('doneP', { a: fmtPts(tt.auto), b: fmtPts(tt.autoMax), p: pct }) + '</p>'));
+    m.appendChild(el('section', { class: 'card' }, '<h2>' + esc(t('results')) + '</h2>' + resultTable(true)));
+    m.appendChild(el('h2', { class: 'rv-title' }, tb('review')));
+    m.insertAdjacentHTML('beforeend', reviewHtml());
+    root.appendChild(m);
+    root.appendChild(actions(['|', btn(esc(t('again')), 'accent', () => {
+      modal(tb('againH'), tb('againP'), t('againYes'), t('sureNo'), () => {
+        const rs = (state.restarts || 0) + 1; sSet(KEY_RS, String(rs)); sDel(KEY);
+        state = null; startPractice();
+      });
+    }, { 'data-act': 'again' })]));
+  }
   function renderDone() {
+    if (PRACTICE) return renderPracticeDone();
     root.appendChild(header(false));
     const m = el('main');
     m.appendChild(el('section', { class: 'hero' }, '<h1>' + esc(t('doneH')) + '</h1><p>' + tb('doneP', { file: fileName(), to: SUBMIT_TO }) + '</p><p class="small">' + tb('doneFind') + '</p>'));

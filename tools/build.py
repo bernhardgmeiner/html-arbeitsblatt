@@ -17,6 +17,7 @@ Ausgabe in dist/:
 import argparse, base64, hashlib, html, json, os, re, secrets, subprocess, sys, unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PRACTICE = False
 TYPES = {"choice", "gaps", "match", "sort", "order", "mark", "write", "info", "pool"}
 CONTR = [(r"\bcan't\b", "can not"), (r"\bcannot\b", "can not"), (r"\bwon't\b", "will not"), (r"\bshan't\b", "shall not"),
          (r"\b(\w+)n't\b", r"\1 not"), (r"\bi'm\b", "i am"), (r"\b(you|we|they)'re\b", r"\1 are"),
@@ -110,6 +111,8 @@ def validate(S, c):
     lf = cfg.get("laterFactor", 0.5)
     if not (0 <= lf <= 1): c.err("settings", "laterFactor muss zwischen 0 und 1 liegen")
     if cfg.get("feedback", "instant") not in ("instant", "end"): c.err("settings", "feedback ist 'instant' oder 'end'")
+    global PRACTICE
+    PRACTICE = bool(cfg.get("practice"))
     hint_cost = cfg.get("hintCost", 1)
     seen = set()
     st_ids = set()
@@ -248,7 +251,10 @@ def check_task(tk, sid, c, seen, help_de, hint_cost, S):
         if not mark_targets(text): c.err(where, "keine Zielstelle [ … ] im Text")
         if text.count("[") != text.count("]"): c.err(where, "eckige Klammern nicht ausgeglichen")
     elif t == "write":
-        if not tk.get("points"): c.err(where, "Schreibaufgabe braucht points (bewertet die Lehrperson)")
+        if PRACTICE:
+            if tk.get("points"): c.warn(where, "Übungsmodus: Schreibaufgabe mit Punkten, es gibt aber keine Lehrperson, die bewertet (points: 0 setzen)")
+            if not tk.get("model"): c.warn(where, "Übungsmodus: Schreibaufgabe ohne model (Mustertext für die Auswertung)")
+        elif not tk.get("points"): c.err(where, "Schreibaufgabe braucht points (bewertet die Lehrperson)")
         mn, mx = tk.get("minWords", 0), tk.get("maxWords", 0)
         if mn and mx and mn > mx: c.err(where, "minWords größer als maxWords")
     elif t == "info":
@@ -493,7 +499,7 @@ h3{{font-size:11pt;margin:0 0 3pt}} .p{{float:right;font-weight:normal;color:#66
 <h1>Lösungen: {html.escape(S['title'])}</h1>
 <div class="meta">{html.escape(' · '.join(x for x in [S.get('subject'), S.get('class'), S.get('level')] if x))}<br>
 Automatisch bewertet: {total_auto:g} Punkte · von der Lehrperson: {total_open:g} Punkte · Versuche: {cfg.get('attempts', 2)}, später {round(cfg.get('laterFactor', 0.5) * 100)} % · Hinweis kostet {cfg.get('hintCost', 1):g} · Rückmeldung: {'sofort' if cfg.get('feedback', 'instant') == 'instant' else 'erst nach der Abgabe'}<br>
-Protokoll: {sv or 'aus'}</div>{rinfo}
+Protokoll: {'aus (Übungsmodus: kein Name, kein PDF, am Ende Gesamtauswertung mit Lösungen und Erklärungen)' if cfg.get('practice') else (sv or 'aus')}</div>{rinfo}
 {''.join(rows)}
 <p class="meta">Version {S.get('version', 1)} · Prüfsumme {S.get('hash', '')}</p>
 </body></html>"""
@@ -531,6 +537,7 @@ def solution_html(t):
         if t.get("useWords"): out.append(f"<p class='s'>Wörter zum Verwenden: {html.escape(', '.join(t['useWords']))}</p>")
         if t.get("checklist"): out.append("<p class='s'>Selbstcheck der Lernenden:</p><ul>" + "".join(f"<li>{md_inline(x)}</li>" for x in t["checklist"]) + "</ul>")
         if t.get("criteria"): out.append("<p class='s'>Bewertungskriterien:</p><ul>" + "".join(f"<li>{md_inline(x)}</li>" for x in t["criteria"]) + "</ul>")
+        if t.get("model"): out.append("<p class='s'>Mustertext (sehen die Lernenden in der Auswertung):</p><p>" + md_inline(t["model"]).replace("\n", "<br>") + "</p>")
         return "".join(out)
     return ""
 

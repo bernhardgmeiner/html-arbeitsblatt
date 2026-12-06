@@ -37,6 +37,7 @@ Die Quell-JSON enthält alle Lösungen im Klartext. Sie gehört **nie** in diese
 | `allowPause` | true | Knopf „Pause“. |
 | `selfDeclaration` | true | Kästchen „ohne KI-Werkzeuge und ohne Hilfe“ auf dem Startbildschirm, Pflicht zum Starten. |
 | `revealAfterSubmit` | true | Im Modus `end` nach der Abgabe die Punkte zeigen. |
+| `practice` | false | **Übungsmodus** für Übungsblätter daheim (seit 6.12.2026): kein Name, keine Klasse, keine Selbstständigkeitserklärung, keine Überwachung, kein PDF. Am Ende steht „Finish“; danach kommt die Gesamtauswertung mit Punkten je Station und jeder Aufgabe samt eigener Antwort, richtiger Lösung, Rückmeldung zu typischen Fehlern und `explain`/`explainDe`. Schreibaufgaben mit `points: 0` und `model` (Mustertext, Markdown light), der in der Auswertung neben dem eigenen Text steht. „Practise again“ beginnt mit neuem Variantencode, also anderen Pool-Aufgaben. `explain` deshalb bei jeder Aufgabe schreiben. |
 | `surveillance` | alles `true` | `paste` (Einfügen sperren und protokollieren), `copy` (Kopieren der Aufgaben sperren), `focus` (beim Verlassen des Fensters ausblenden und protokollieren; Seite verborgen zählt sofort, Fokusverlust ohne Seitenwechsel erst nach 3 s, kürzere werden still als „kurzer Fokuswechsel“ gezählt), `time` (Zeit protokollieren), `print` (Druckversuche protokollieren). Auf dem Startbildschirm steht nur, was eingeschaltet ist. |
 
 Immer aktiv, nicht abschaltbar: großer Texteinschub wird protokolliert (ab 18 Zeichen in einer Lücke, ab 30 in einem Textfeld auf einmal; das kann auch Diktat oder Autokorrektur sein), Neustarts werden gezählt, der versteckte Hinweis an KI-Werkzeuge steht im Quelltext (HTML-Kommentar, unsichtbares Element, Skript-Kommentar).
@@ -112,7 +113,7 @@ Gleichwertig ohne Angabe: Groß/Klein, Leerzeichen, Satzzeichen am Ende, gerade/
 `text` mit Zielen in eckigen Klammern: `Yesterday Ben [missed] the bus.` Mehrwortziele `[was sleeping]`. Jedes Wort ist antippbar. Punkte: (Treffer − falsche Markierungen) / Ziele.
 
 ### write
-Offene Schreibaufgabe, bewertet die Lehrperson. Pflicht: `points`. Optional `minWords`, `maxWords`, `starter` (Satzanfang über dem Feld), `useWords` (werden grün, sobald verwendet; keine Bewertung), `checklist` + `checklistDe` (Selbstcheck zum Ankreuzen, landet im PDF), `criteria` (nur im Lösungsblatt), `rows`.
+Offene Schreibaufgabe, bewertet die Lehrperson. Pflicht: `points` (im Übungsmodus `0`, dazu `model` = Mustertext für die Auswertung). Optional `minWords`, `maxWords`, `starter` (Satzanfang über dem Feld), `useWords` (werden grün, sobald verwendet; keine Bewertung), `checklist` + `checklistDe` (Selbstcheck zum Ankreuzen, landet im PDF), `criteria` (nur im Lösungsblatt), `rows`.
 
 ### pool
 Variantenpool: `{ "type": "pool", "pick": 1, "tasks": [ …gleichwertige Aufgaben… ] }`. Jede:r bekommt `pick` Aufgaben, festgelegt über den Variantencode. Alle Aufgaben im Pool sollen gleich viele Punkte haben (der Build warnt sonst).
