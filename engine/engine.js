@@ -209,21 +209,23 @@
   const LP = {
     en: {
       open: 'At the end you can compare your writing with a model text.',
-      practiceEnd: 'When you are ready, tap Finish. Then you see all answers and explanations. Nothing goes to your teacher.',
+      practiceEnd: 'Nothing goes to your teacher. When you are ready, tap “{btn}” at the end. Then you see all answers and explanations.',
       toEnd: 'Finish', sumTitle: 'Finish', sumIntro: 'Check the list. When you tap Finish, you see all answers and explanations.',
       handIn: 'Finish and show results', sureH: 'Finish now?', sureP: 'After this you cannot change your answers. You can practise again with new tasks.', sureYes: 'Finish',
-      doneH: 'Well done!', doneP: 'You got {a} of {b} points ({p} %). Below you find every task with the correct answers and explanations.',
+      doneH: 'Well done!', doneH2: 'Good work!', doneH3: 'Keep practising!', doneP: 'You got {a} of {b} points ({p} %). Below you find every task with the correct answers and explanations.',
+      onlyWrong: 'Show only tasks with mistakes', showAll: 'Show all tasks', legend: '✓ right · ✗ wrong · dotted = you missed this', blank: '(empty)', tooShort: 'Your text has {n} words. The aim was {min} to {max}.', pending: '',
       welcome: 'Welcome back!', restartP: 'All your answers will be deleted.', teacherMarks: 'At the end you get a model text to compare.', stTeacher: 'written',
       again: 'Practise again with new tasks', review: 'All answers and explanations', why: 'Why?', model: 'Model text', yourText: 'Your text',
       yourPick: 'your answer', againH: 'Practise again?', againP: 'You get new tasks. Your answers from this round will be deleted.', againYes: 'Start again',
-      missed: 'You did not mark this word.', words2: '{n} words'
+      missed: 'You did not mark this word.', words2: '{n} words', skipBtn: 'Skip'
     },
     de: {
       open: 'Am Ende kannst du deinen Text mit einem Mustertext vergleichen.',
-      practiceEnd: 'Wenn du fertig bist, schließ das Blatt ganz am Ende ab. Dann siehst du alle Lösungen und Erklärungen. Nichts davon geht an deine Lehrperson.',
-      toEnd: 'Fertig', sumTitle: 'Fertig', sumIntro: 'Schau die Liste durch. Wenn du abschließt, siehst du alle Lösungen und Erklärungen.',
+      practiceEnd: 'Nichts davon geht an deine Lehrperson. Wenn du fertig bist, tipp ganz am Ende auf „{btn}“. Dann siehst du alle Lösungen und Erklärungen.',
+      toEnd: 'Fertig', sumTitle: 'Fertig', sumIntro: 'Schau die Liste durch. Danach siehst du alle Lösungen und Erklärungen.',
       handIn: 'Fertig, Ergebnis zeigen', sureH: 'Jetzt fertig?', sureP: 'Danach kannst du deine Antworten nicht mehr ändern. Du kannst aber mit neuen Aufgaben noch einmal üben.', sureYes: 'Fertig',
-      doneH: 'Gut gemacht!', doneP: 'Du hast {a} von {b} Punkten ({p} %). Unten findest du jede Aufgabe mit den richtigen Antworten und Erklärungen.',
+      doneH: 'Gut gemacht!', doneH2: 'Gute Arbeit!', doneH3: 'Weiter üben!', doneP: 'Du hast {a} von {b} Punkten ({p} %). Unten findest du jede Aufgabe mit den richtigen Antworten und Erklärungen.',
+      onlyWrong: 'Nur Aufgaben mit Fehlern zeigen', showAll: 'Alle Aufgaben zeigen', legend: '✓ richtig · ✗ falsch · gepunktet = das hast du übersehen', blank: '(leer)', tooShort: 'Dein Text hat {n} Wörter. Ziel waren {min} bis {max}.', pending: '',
       welcome: 'Willkommen zurück!', restartP: 'Alle Antworten werden gelöscht.', teacherMarks: 'Am Ende bekommst du einen Mustertext zum Vergleichen.', stTeacher: 'geschrieben',
       again: 'Noch einmal üben, mit neuen Aufgaben', review: 'Alle Lösungen und Erklärungen', why: 'Warum?', model: 'Mustertext', yourText: 'Dein Text',
       yourPick: 'deine Antwort', againH: 'Noch einmal üben?', againP: 'Du bekommst neue Aufgaben. Deine Antworten aus dieser Runde werden gelöscht.', againYes: 'Neu beginnen',
@@ -272,7 +274,7 @@
   }));
   const STATION = id => STATIONS.find(s => s.id === id);
 
-  function newState(name, cls, declared) {
+  function newState(name, cls, declared, avoid) {
     const code = makeCode();
     const st = {
       v: 1, sheetHash: S.hash, status: 'run', name, cls, declared, code,
@@ -281,7 +283,11 @@
       restarts: parseInt(sGet(KEY_RS) || '0', 10) || 0
     };
     const rnd = rngFrom(code + '|pool');
-    Object.values(POOLS).forEach(p => { st.picks[p.id] = shuffled(p.tasks.map(c => c.id), rnd).slice(0, p.pick || 1); });
+    Object.values(POOLS).forEach(p => {
+      let ids = shuffled(p.tasks.map(c => c.id), rnd);
+      if (avoid && avoid[p.id]) ids = ids.filter(i => !avoid[p.id].includes(i)).concat(ids.filter(i => avoid[p.id].includes(i))); // Übungsmodus: beim Neustart zuerst die andere Variante
+      st.picks[p.id] = ids.slice(0, p.pick || 1);
+    });
     return st;
   }
   function makeCode() {
@@ -813,7 +819,7 @@
     const top = el('header', { class: 'top' });
     let row = '<div class="top-row"><div class="top-title">' + esc(S.title) + '</div>';
     if (withNav) {
-      if (INSTANT) row += '<span class="chip" title="' + esc(t('yourPts')) + '"><b>' + fmtPts(tt.auto) + '</b>&nbsp;/ ' + fmtPts(tt.autoMax) + '</span>';
+      if (INSTANT) row += '<span class="chip" title="' + esc(t('yourPts')) + '"><span class="chip-l">' + esc(t('pts')) + '</span> <b>' + fmtPts(tt.auto) + '</b>&nbsp;/ ' + fmtPts(tt.autoMax) + '</span>';
       if (CFG.allowPause) row += '<button class="icon-btn" type="button" data-act="pause">' + esc(t('pauseBtn')) + '</button>';
       row += '<button class="icon-btn" type="button" data-act="ov">' + esc(t('overview')) + '</button>';
     }
@@ -870,7 +876,7 @@
     if (CFG.allowPause) rules.push(tb('pause'));
     if (CFG.allowSkip) rules.push(tb('skip'));
     if (Object.values(TASKS).some(isTeacher)) rules.push(tb('open'));
-    rules.push(PRACTICE ? tb('practiceEnd') : tb('submit', { to: SUBMIT_TO }));
+    if (PRACTICE) rules.unshift(tb('practiceEnd', { btn: t('toEnd') })); else rules.push(tb('submit', { to: SUBMIT_TO }));
     m.appendChild(el('section', { class: 'card' }, '<h2>' + tb('how') + '</h2><ul class="rules">' + rules.map(r => '<li>' + r + '</li>').join('') + '</ul>'));
     const logs = [];
     if (SURV.time) logs.push(tb('logTime'));
@@ -909,8 +915,9 @@
     }, { 'data-act': 'start' })]));
   }
 
-  function startPractice() {
-    state = newState('', S.class || (S.classes || [])[0] || '', null);
+  function startPractice(avoid) {
+    document.body.classList.remove('rv-only-wrong');
+    state = newState('', S.class || (S.classes || [])[0] || '', null, avoid);
     log('start', { ua: navigator.userAgent.slice(0, 160), w: window.innerWidth, h: window.innerHeight });
     go('task', 0);
   }
@@ -1108,7 +1115,7 @@
     const tt = totals();
     if (withPts) h += '<tr><th>' + esc(t('total')) + '</th><th></th><th class="n">' + fmtPts(tt.auto) + ' / ' + fmtPts(tt.autoMax) + '</th></tr>';
     h += '</tbody></table>';
-    if (withPts && tt.open) h += '<p class="small" style="margin-top:8px">' + esc(t('pending', { n: fmtPts(tt.open) })) + '</p>';
+    if (withPts && tt.open && !PRACTICE) h += '<p class="small" style="margin-top:8px">' + esc(t('pending', { n: fmtPts(tt.open) })) + '</p>';
     return h;
   }
 
@@ -1122,6 +1129,7 @@
     save();
     if (!PRACTICE) downloadPdf();
     render(); window.scrollTo(0, 0);
+    if (PRACTICE) { const h = $('main h1'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } }
   }
   function fileName() {
     const clean = s => String(s).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -1134,7 +1142,7 @@
       const st = TS(x.t.id); if (st.final) return;
       if (!hasResp(x.t, st.resp)) { st.items = null; st.f = 0; st.raw = 0; st.final = true; return; }
       const g = TYPES[x.t.type].grade(x.t, st.resp, st);
-      const raw = st.att > 0 ? Math.min(g.f, Math.max(st.raw || 0, g.f * CFG.laterFactor)) : g.f;
+      const raw = st.att > 0 ? clamp((st.raw || 0) + Math.max(0, g.f - (st.f || 0)) * CFG.laterFactor, 0, 1) : g.f;
       st.items = g.items; st.f = g.f; st.raw = raw; st.att = Math.max(1, st.att || 0); st.final = true;
     });
   }
@@ -1147,9 +1155,10 @@
       i = +i; const gp = g[i], it = items[i] || {}, given = String(resp[i] || '').trim();
       const right = gp.pick ? gp.ok.map(j => gp.opts[j]).join(' / ') : gp.ans[0];
       const num = g.length > 1 ? '<span class="gapnum">' + (i + 1) + '</span>' : '';
-      if (it.ok === true) return '<span class="rv-ok">' + esc(given) + '</span>' + num;
+      if (it.ok === true) return '<span class="rv-ok">' + esc(given) + '<span class="sr-only"> (' + esc(LANG === 'de' ? 'richtig' : 'correct') + ')</span></span>' + num;
+      if (it.ok === 'typo') return '<span class="rv-ok">' + esc(given) + '</span> <span class="sol">✓ ' + esc(right) + '</span>' + num;
       if (it.fb) fbs.push((g.length > 1 ? (i + 1) + ': ' : '') + mdInline(it.fb));
-      return '<span class="rv-no">' + (given ? esc(given) : '—') + '</span> <span class="sol">✓ ' + esc(right) + '</span>' + num;
+      return '<span class="' + (given ? 'rv-no' : 'rv-no rv-empty') + '">' + (given ? esc(given) : esc(t('blank'))) + '<span class="sr-only"> (' + esc(LANG === 'de' ? 'falsch' : 'wrong') + ')</span></span> <span class="sol">✓ ' + esc(right) + '</span>' + num;
     });
     return '<div class="gaptext">' + html + '</div>' + (fbs.length ? '<ul class="rv-fb">' + fbs.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '');
   }
@@ -1165,8 +1174,8 @@
     const resp = s.resp || [];
     return '<table class="rv-tab">' + tk.pairs.map((p, i) => {
       const given = resp[i] == null ? null : TYPES.match.label(tk, resp[i]);
-      const ok = given === p[1];
-      return '<tr><td>' + mdInline(p[0]) + '</td><td>' + (ok ? '<span class="rv-ok">' + esc(given) + '</span>' : '<span class="rv-no">' + (given == null ? '—' : esc(given)) + '</span> <span class="sol">✓ ' + esc(p[1]) + '</span>') + '</td></tr>';
+      const ok = ((s.items || [])[i] || {}).ok === true;
+      return '<tr><td>' + mdInline(p[0]) + '</td><td>' + (ok ? '<span class="rv-ok">' + esc(given) + '<span class="sr-only"> (' + esc(LANG === 'de' ? 'richtig' : 'correct') + ')</span></span>' : '<span class="' + (given == null ? 'rv-no rv-empty' : 'rv-no') + '">' + (given == null ? esc(t('blank')) : esc(given)) + '<span class="sr-only"> (' + esc(LANG === 'de' ? 'falsch' : 'wrong') + ')</span></span> <span class="sol">✓ ' + esc(p[1]) + '</span>') + '</td></tr>';
     }).join('') + '</table>';
   }
   function rvMark(tk, s) {
@@ -1175,13 +1184,13 @@
       if (x.br) return '<br><br>';
       if (!x.w) return esc(x.s);
       const pick = chosen.includes(x.i);
-      if (x.target) return '<span class="' + (pick ? 'rv-ok' : 'rv-miss') + '"' + (pick ? '' : ' title="' + esc(t('missed')) + '"') + '>' + esc(x.s) + '</span>';
-      return pick ? '<span class="rv-no">' + esc(x.s) + '</span>' : esc(x.s);
+      if (x.target) return '<span class="' + (pick ? 'rv-ok' : 'rv-miss') + '"' + (pick ? '' : ' title="' + esc(t('missed')) + '"') + '>' + esc(x.s) + (pick ? '<span class="sr-only"> (' + esc(LANG === 'de' ? 'richtig' : 'correct') + ')</span>' : '<span class="sr-only"> (' + esc(t('missed')) + ')</span>') + '</span>';
+      return pick ? '<span class="rv-no">' + esc(x.s) + '<span class="sr-only"> (' + esc(LANG === 'de' ? 'falsch' : 'wrong') + ')</span></span>' : esc(x.s);
     }).join('') + '</p>';
   }
   function rvWrite(tk, s) {
     const r = s.resp || {}, n = countWords(r.text);
-    let h = '<p class="small"><b>' + esc(t('yourText')) + '</b> · ' + esc(t('words2', { n })) + '</p><div class="rv-text">' + (r.text ? esc(r.text) : '—') + '</div>';
+    let h = '<p class="small"><b>' + esc(t('yourText')) + '</b> · ' + esc(t('words2', { n })) + '</p>' + (tk.minWords && n < tk.minWords ? '<p class="small rv-short">' + esc(t('tooShort', { n, min: tk.minWords, max: tk.maxWords || tk.minWords })) + '</p>' : '') + '<div class="rv-text">' + (r.text ? esc(r.text) : esc(t('blank'))) + '</div>';
     if (tk.model) h += '<p class="small" style="margin-top:12px"><b>' + esc(t('model')) + '</b></p><div class="rv-text rv-model">' + md(tk.model) + '</div>';
     return h;
   }
@@ -1190,7 +1199,7 @@
     STATIONS.forEach(st => {
       if (!stationVisible(st) || stationLocked(st)) return;
       const ts = taskList(st).filter(x => !isInfo(x)); if (!ts.length) return;
-      h += '<h3 class="rv-st">' + esc(st.title) + '</h3>';
+      h += '<h3 class="rv-st" id="rv-' + esc(st.id) + '">' + esc(st.title) + '</h3>';
       ts.forEach(tk => {
         const s = state.tasks[tk.id] || {}, ty = tk.type;
         const max = maxPts(tk), got = earned(tk);
@@ -1198,7 +1207,8 @@
         let body = ty === 'gaps' ? rvGaps(tk, s) : ty === 'choice' ? rvChoice(tk, s) : ty === 'match' ? rvMatch(tk, s) : ty === 'mark' ? rvMark(tk, s) : ty === 'write' ? rvWrite(tk, s)
           : '<p class="small">' + esc(plain(TYPES[ty].answer(tk, s))) + '</p><p class="sol" style="white-space:normal">✓ ' + esc(plain(TYPES[ty].solution(tk))) + '</p>';
         const why = tk.explain ? '<div class="rv-why"><b>' + esc(t('why')) + '</b> ' + mdInline(tk.explain) + deLine(tk, 'explain') + '</div>' : '';
-        h += '<section class="card rv" data-rv="' + esc(tk.id) + '"><div class="rv-head"><h4>' + esc(tk.title || t('task')) + '</h4>' + chip + '</div>' + (tk.prompt ? '<p class="small">' + mdInline(tk.prompt) + '</p>' : '') + body + why + '</section>';
+        const full = isTeacher(tk) || !max || got >= max - 0.001;
+        h += '<section class="card rv' + (full ? ' rv-full' : '') + '" data-rv="' + esc(tk.id) + '"><div class="rv-head"><h4>' + mdInline(tk.title || t('task')) + '</h4>' + chip + '</div>' + (tk.prompt ? '<p class="small">' + mdInline(tk.prompt) + '</p>' : '') + body + why + '</section>';
       });
     });
     return h;
@@ -1206,15 +1216,22 @@
   function renderPracticeDone() {
     root.appendChild(header(false));
     const m = el('main'), tt = totals(), pct = tt.autoMax ? Math.round(tt.auto / tt.autoMax * 100) : 0;
-    m.appendChild(el('section', { class: 'hero' }, '<h1>' + esc(t('doneH')) + '</h1><p>' + tb('doneP', { a: fmtPts(tt.auto), b: fmtPts(tt.autoMax), p: pct }) + '</p>'));
-    m.appendChild(el('section', { class: 'card' }, '<h2>' + esc(t('results')) + '</h2>' + resultTable(true)));
-    m.appendChild(el('h2', { class: 'rv-title' }, tb('review')));
+    const hk = pct >= 80 ? 'doneH' : pct >= 50 ? 'doneH2' : 'doneH3';
+    m.appendChild(el('section', { class: 'hero' }, '<h1>' + esc(t(hk)) + '</h1><p>' + tb('doneP', { a: fmtPts(tt.auto), b: fmtPts(tt.autoMax), p: pct }) + '</p>'));
+    const rt = el('section', { class: 'card' }, '<h2>' + esc(t('results')) + '</h2>' + resultTable(true));
+    // Stationen in der Tabelle springen zur Auswertung
+    $$('table.sum tbody tr', rt).forEach(tr => { const td = tr.querySelector('td'); if (!td) return; const st = STATIONS.find(x => x.title === td.textContent); if (st) td.innerHTML = '<a href="#rv-' + esc(st.id) + '">' + esc(st.title) + '</a>'; });
+    m.appendChild(rt);
+    const bar = el('div', { class: 'rv-bar' }, '<h2 class="rv-title">' + tb('review') + '</h2><p class="small">' + esc(t('legend')) + '</p>');
+    const tg = btn(esc(t('onlyWrong')), 'ghost', () => { const on = document.body.classList.toggle('rv-only-wrong'); tg.textContent = on ? t('showAll') : t('onlyWrong'); }, { 'data-act': 'onlywrong' });
+    if (tt.auto < tt.autoMax - 0.001) bar.appendChild(tg);
+    m.appendChild(bar);
     m.insertAdjacentHTML('beforeend', reviewHtml());
     root.appendChild(m);
     root.appendChild(actions(['|', btn(esc(t('again')), 'accent', () => {
       modal(tb('againH'), tb('againP'), t('againYes'), t('sureNo'), () => {
         const rs = (state.restarts || 0) + 1; sSet(KEY_RS, String(rs)); sDel(KEY);
-        state = null; startPractice();
+        const old = state.picks; state = null; startPractice(old);
       });
     }, { 'data-act': 'again' })]));
   }
@@ -1243,6 +1260,7 @@
     ov = el('div', { class: 'overlay', id: 'ab-ov', role: 'dialog', 'aria-modal': 'true' }, '<div class="box"><h2>' + h + '</h2><p>' + p + '</p></div>');
     $('.box', ov).appendChild(btn(esc(label), 'accent', onClick, { 'data-act': act }));
     document.body.appendChild(ov);
+    const ob = $('button', ov); if (ob) ob.focus();
     return ov;
   }
   function running() { return state && state.status === 'run' && state.screen !== 'welcome'; }
@@ -1503,6 +1521,7 @@
   }
 
   /* ---------- Start ---------- */
-  if (state && state.status === 'run') { state.resumeScreen = state.screen === 'welcome' ? state.resumeScreen : state.screen; state.screen = 'welcome'; }
+  if (state && state.status === 'run' && PRACTICE && state.screen === 'welcome') state.screen = state.resumeScreen || 'task';
+  if (state && state.status === 'run' && !PRACTICE) { state.resumeScreen = state.screen === 'welcome' ? state.resumeScreen : state.screen; state.screen = 'welcome'; }
   render();
 })();

@@ -196,7 +196,7 @@ async function practiceTests(b, tmp) {
     await start(p, 'Anna');
     let st = await state(p);
     ok(st && st.status === 'run' && /^[A-Z2-9]{6}$/.test(st.code), 'Startzustand/Variantencode fehlt');
-    const code1 = st.code;
+    const code1 = st.code, picks1 = st.picks;
     const seen = await playThrough(p, 'right');
     const nonInfo = seen.filter(id => TASKS[id].type !== 'info');
     ok(await p.isVisible('[data-act="handin"]'), 'Übungsmodus: Fertig-Knopf fehlt');
@@ -217,6 +217,9 @@ async function practiceTests(b, tmp) {
     await goTo(p, 'again'); await p.click('.modal [data-act="yes"]'); await p.waitForTimeout(200);
     st = await state(p);
     ok(st && st.status === 'run' && st.code !== code1 && st.restarts === 1, 'Nochmal üben: kein neuer Variantencode oder Neustart nicht gezählt');
+    const changed = Object.keys(picks1).filter(k => JSON.stringify(picks1[k]) !== JSON.stringify(st.picks[k])).length;
+    const multi = Object.values(S.stations).flatMap(x => x.tasks).filter(t => t.type === 'pool' && t.tasks.length > (t.pick || 1)).length;
+    ok(changed === multi, 'Nochmal üben: nur ' + changed + ' von ' + multi + ' Pools mit anderer Variante');
     ok(!!(await curTask(p)), 'Nochmal üben: keine Aufgabe sichtbar');
     const ext = p._reqs.filter(u => !u.startsWith('file://') && !u.startsWith('blob:') && !u.startsWith('data:'));
     ok(ext.length === 0, 'Netzwerkzugriffe: ' + ext.join(', '));
@@ -240,12 +243,15 @@ async function practiceTests(b, tmp) {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
     const p = await open(ctx);
     await start(p, 'Cem');
+    const firstGap = await p.$('input.gap'); if (firstGap) await firstGap.fill('<img src=x onerror="window.__x=1"><script>window.__x=1</script>');
     await goTo(p, 'ov'); await goTo(p, 'tosum'); await goTo(p, 'handin'); await p.click('.modal [data-act="yes"]'); await p.waitForTimeout(200);
     const sols = (await p.$$('.rv .sol')).length + (await p.$$('.rv .rv-miss')).length + (await p.$$('.rv .rv-ok')).length;
     ok(sols > 0, 'Auswertung ohne Antworten zeigt keine Lösungen');
     const hero = await p.evaluate(() => document.querySelector('.hero').innerText);
     ok(/\b0 %/.test(hero), 'Auswertung ohne Antworten zeigt nicht 0 %');
     if (shotsDir) await p.screenshot({ path: path.join(shotsDir, 'laptop_auswertung_leer.png'), fullPage: true });
+    ok(!(await p.evaluate(() => window.__x)) && (await p.$$('main img[src="x"], main script')).length === 0, 'Auswertung: Eingabe wird nicht escaped');
+    if (await p.$('[data-act="onlywrong"]')) { await goTo(p, 'onlywrong'); const vis = await p.$$eval('.rv', els => els.filter(e => e.offsetParent !== null).length); ok(vis > 0, 'Filter „nur Fehler“ blendet alles aus'); }
     ok(p._errs.length === 0, 'Konsole (leer): ' + p._errs.join(' | '));
     await ctx.close();
   }
