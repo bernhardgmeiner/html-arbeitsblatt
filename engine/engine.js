@@ -425,7 +425,7 @@
       const ph = String(tk.text).replace(/\{\{(.+?)\}\}/g, () => '\u0001' + (n++) + '\u0002');
       let html = md(ph);
       html = html.replace(/\u0001(\d+)\u0002/g, (_, i) => {
-        i = +i; const gp = g[i], it = items[i] || {}, cls = it.ok === true ? ' ok' : it.ok === 'typo' ? ' typo' : (it.ok === false && st.att > 0 ? ' no' : '');
+        i = +i; const gp = g[i], it = items[i] || {}, cls = it.ok === true ? ' ok' : it.ok === 'typo' ? ' typo' : (it.ok === false && st.att > 0 && (it.v === undefined || norm(it.v) === norm(resp[i])) ? ' no' : '');
         const lock = st.final || it.ok === true || it.ok === 'typo';
         const num = g.length > 1 ? '<span class="gapnum">' + (i + 1) + '</span>' : '';
         if (gp.pick) {
@@ -461,15 +461,15 @@
           const j = gp.opts.indexOf(given);
           const ok = j >= 0 && gp.ok.includes(j);
           const specific = (gfb[i + 1] || {})[given] || fbMap[norm(given)];
-          return { ok, fb: ok ? null : (given ? specific || null : null), empty: !given };
+          return { ok, fb: ok ? null : (given ? specific || null : null), empty: !given, v: given };
         }
         const n = norm(given, tk.caseSensitive);
-        if (!n) return { ok: false, empty: true };
+        if (!n) return { ok: false, empty: true, v: given };
         if (gp.ans.some(a => norm(a, tk.caseSensitive) === n)) return { ok: true };
         const gmap = {}; Object.keys(gfb[i + 1] || {}).forEach(k => { gmap[norm(k)] = gfb[i + 1][k]; });
         const specific = gmap[n] || fbMap[n];
         if (tk.typo && !specific && gp.ans.some(a => norm(a).length >= 5 && dist(norm(a), n) <= 1)) return { ok: 'typo' };
-        return { ok: false, fb: specific || null };
+        return { ok: false, fb: specific || null, v: given };
       });
       const f = items.reduce((s, it) => s + (it.ok === true ? 1 : it.ok === 'typo' ? CFG.typoFactor : 0), 0) / g.length;
       return { f, items };
