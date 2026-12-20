@@ -130,7 +130,16 @@ async function noOverflow(p, label) {
 }
 const PRACTICE = !!(S.settings || {}).practice;
 async function start(p, name) {
-  if (PRACTICE) { ok(!(await p.$('#ab-name')), 'Übungsmodus: Namensfeld vorhanden'); await goTo(p, 'start'); return; }
+  if (PRACTICE) {
+    ok(!(await p.$('#ab-name')), 'Übungsmodus: Namensfeld vorhanden'); await goTo(p, 'start');
+    if ((S.settings || {}).startOverview) {
+      const n = await p.$$eval('.ov-station', els => els.length);
+      ok(n === S.stations.length, 'startOverview: Übersicht zeigt ' + n + ' statt ' + S.stations.length + ' Stationen');
+      if (S.overviewIntro) ok(!!(await p.$('.ov-intro')), 'startOverview: Einleitungssatz fehlt');
+      await p.click('.ov-list button'); await p.waitForTimeout(150);
+    }
+    return;
+  }
   await p.fill('#ab-name', name);
   const cls = await p.$('#ab-cls'); if (cls) await cls.fill(S.class || '2A');
   const segs = await p.$$('[data-cls]'); if (segs.length) await segs[0].click();
@@ -220,7 +229,8 @@ async function practiceTests(b, tmp) {
     const changed = Object.keys(picks1).filter(k => JSON.stringify(picks1[k]) !== JSON.stringify(st.picks[k])).length;
     const multi = Object.values(S.stations).flatMap(x => x.tasks).filter(t => t.type === 'pool' && t.tasks.length > (t.pick || 1)).length;
     ok(changed === multi, 'Nochmal üben: nur ' + changed + ' von ' + multi + ' Pools mit anderer Variante');
-    ok(!!(await curTask(p)), 'Nochmal üben: keine Aufgabe sichtbar');
+    if ((S.settings || {}).startOverview) ok((await p.$$('.ov-station')).length === S.stations.length, 'Nochmal üben: Übersicht fehlt');
+    else ok(!!(await curTask(p)), 'Nochmal üben: keine Aufgabe sichtbar');
     const ext = p._reqs.filter(u => !u.startsWith('file://') && !u.startsWith('blob:') && !u.startsWith('data:'));
     ok(ext.length === 0, 'Netzwerkzugriffe: ' + ext.join(', '));
     ok(p._errs.length === 0, 'Konsole: ' + p._errs.join(' | '));

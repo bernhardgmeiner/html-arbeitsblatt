@@ -919,7 +919,7 @@
     document.body.classList.remove('rv-only-wrong');
     state = newState('', S.class || (S.classes || [])[0] || '', null, avoid);
     log('start', { ua: navigator.userAgent.slice(0, 160), w: window.innerWidth, h: window.innerHeight });
-    go('task', 0);
+    go(CFG.startOverview ? 'ov' : 'task', 0);
   }
   function renderWelcome() {
     root.appendChild(header(false));
@@ -1059,6 +1059,7 @@
   function renderOverview() {
     root.appendChild(header(true));
     const m = el('main'); m.appendChild(el('h1', null, esc(t('ovTitle'))));
+    if (S.overviewIntro) m.appendChild(el('p', { class: 'ov-intro' }, mdInline(S.overviewIntro) + deLine(S, 'overviewIntro')));
     const f = flow();
     STATIONS.forEach(st => {
       if (!stationVisible(st)) return;
