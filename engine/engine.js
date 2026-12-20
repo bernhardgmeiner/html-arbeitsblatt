@@ -217,7 +217,9 @@
       welcome: 'Welcome back!', restartP: 'All your answers will be deleted.', teacherMarks: 'At the end you get a model text to compare.', stTeacher: 'written',
       again: 'Practise again with new tasks', review: 'All answers and explanations', why: 'Why?', model: 'Model text', yourText: 'Your text',
       yourPick: 'your answer', againH: 'Practise again?', againP: 'You get new tasks. Your answers from this round will be deleted.', againYes: 'Start again',
-      missed: 'You did not mark this word.', words2: '{n} words', skipBtn: 'Skip'
+      missed: 'You did not mark this word.', words2: '{n} words', skipBtn: 'Skip',
+      donePOv: 'You opened {n} of {m} {u} and got {a} of {b} points there ({p} %). Below you find every task with the correct answers and explanations.',
+      notOpened: 'Not opened yet (that is OK):', notOpenedCell: 'not opened', practiceEndOv: 'Nothing goes to your teacher. Want to stop? Just close the page: your answers stay on this device. Tap “{btn}” only when you have done everything you want. Then you see all answers and explanations.'
     },
     de: {
       open: 'Am Ende kannst du deinen Text mit einem Mustertext vergleichen.',
@@ -229,7 +231,9 @@
       welcome: 'Willkommen zurück!', restartP: 'Alle Antworten werden gelöscht.', teacherMarks: 'Am Ende bekommst du einen Mustertext zum Vergleichen.', stTeacher: 'geschrieben',
       again: 'Noch einmal üben, mit neuen Aufgaben', review: 'Alle Lösungen und Erklärungen', why: 'Warum?', model: 'Mustertext', yourText: 'Dein Text',
       yourPick: 'deine Antwort', againH: 'Noch einmal üben?', againP: 'Du bekommst neue Aufgaben. Deine Antworten aus dieser Runde werden gelöscht.', againYes: 'Neu beginnen',
-      missed: 'Dieses Wort hast du nicht markiert.', words2: '{n} Wörter'
+      missed: 'Dieses Wort hast du nicht markiert.', words2: '{n} Wörter',
+      donePOv: 'Du hast {n} von {m} {ude} geöffnet und dort {a} von {b} Punkten erreicht ({p} %). Unten findest du jede Aufgabe mit den richtigen Antworten und Erklärungen.',
+      notOpened: 'Noch nicht geöffnet (das ist in Ordnung):', notOpenedCell: 'nicht geöffnet', practiceEndOv: 'Nichts davon geht an deine Lehrperson. Du willst aufhören? Schließ einfach die Seite, deine Antworten bleiben auf diesem Gerät. Tipp erst auf „{btn}“, wenn du alles gemacht hast, was du machen willst. Dann siehst du alle Lösungen und Erklärungen.'
     }
   };
   if (PRACTICE) { Object.assign(L.en, LP.en); Object.assign(L.de, LP.de); }
@@ -808,6 +812,19 @@
   setAccent();
   document.title = S.title + (S.class ? ' · ' + S.class : '');
 
+  /* Freie Stationswahl (startOverview): nur Stationen zählen, in denen mindestens eine bewertete Aufgabe versucht wurde */
+  function stationTouched(st) { return taskList(st).some(tk => !isInfo(tk) && (((state.tasks[tk.id] || {}).att || 0) > 0 || hasResp(tk, (state.tasks[tk.id] || {}).resp))); }
+  function totalsTouched() {
+    let auto = 0, autoMax = 0, n = 0, m = 0;
+    STATIONS.forEach(st => {
+      if (!stationVisible(st)) return;
+      const all = taskList(st).filter(tk => !isInfo(tk)); if (!all.length) return; m++;
+      const touched = all.some(tk => isTeacher(tk) ? hasResp(tk, (state.tasks[tk.id] || {}).resp) : ((state.tasks[tk.id] || {}).att || 0) > 0);
+      if (!touched) return; n++;
+      all.filter(tk => !isTeacher(tk)).forEach(tk => { autoMax += maxPts(tk); auto += earned(tk); });
+    });
+    return { auto, autoMax, n, m };
+  }
   function totals() {
     let auto = 0, autoMax = 0, open = 0;
     flow().forEach(x => { if (x.locked) return; const m = maxPts(x.t); if (isTeacher(x.t)) open += m; else { autoMax += m; auto += earned(x.t); } });
@@ -876,7 +893,7 @@
     if (CFG.allowPause) rules.push(tb('pause'));
     if (CFG.allowSkip) rules.push(tb('skip'));
     if (Object.values(TASKS).some(isTeacher)) rules.push(tb('open'));
-    if (PRACTICE) rules.unshift(tb('practiceEnd', { btn: t('toEnd') })); else rules.push(tb('submit', { to: SUBMIT_TO }));
+    if (PRACTICE) rules.unshift(tb(CFG.startOverview ? 'practiceEndOv' : 'practiceEnd', { btn: t('toEnd') })); else rules.push(tb('submit', { to: SUBMIT_TO }));
     m.appendChild(el('section', { class: 'card' }, '<h2>' + tb('how') + '</h2><ul class="rules">' + rules.map(r => '<li>' + r + '</li>').join('') + '</ul>'));
     const logs = [];
     if (SURV.time) logs.push(tb('logTime'));
@@ -1086,10 +1103,12 @@
     root.appendChild(header(true));
     const m = el('main'), f = flow();
     m.appendChild(el('section', { class: 'hero' }, '<h1>' + esc(t('sumTitle')) + '</h1><p>' + tb('sumIntro') + '</p>'));
-    const open = f.filter(x => !x.locked && !isInfo(x.t) && (maxPts(x.t) > 0 || isTeacher(x.t)) && ['open', 'skip', 'part'].includes(status(x.t)));   // Aufgaben ohne Punkte (Bonus) gelten nicht als offen
-    const short = f.filter(x => isTeacher(x.t) && x.t.minWords && countWords((state.tasks[x.t.id] || {}).resp && state.tasks[x.t.id].resp.text) < x.t.minWords);
-    if (open.length || short.length) {
+    const OV = PRACTICE && CFG.startOverview, untouched = OV ? STATIONS.filter(st => stationVisible(st) && taskList(st).some(tk => !isInfo(tk)) && !stationTouched(st)) : [];
+    const open = f.filter(x => !x.locked && !isInfo(x.t) && (maxPts(x.t) > 0 || (isTeacher(x.t) && !PRACTICE)) && ['open', 'skip', 'part'].includes(status(x.t)) && !(OV && untouched.some(st => taskList(st).includes(x.t))));   // Aufgaben ohne Punkte (Bonus) gelten nicht als offen
+    const short = PRACTICE ? [] : f.filter(x => isTeacher(x.t) && x.t.minWords && countWords((state.tasks[x.t.id] || {}).resp && state.tasks[x.t.id].resp.text) < x.t.minWords);
+    if (open.length || short.length || untouched.length) {
       let h = '';
+      if (untouched.length) h += '<p><b>' + esc(t('notOpened')) + '</b> ' + untouched.map(st => esc(st.title)).join(', ') + '</p>';
       if (open.length) h += '<p><b>' + esc(t('warnOpen')) + '</b> ' + open.map(x => esc(x.t.title || t('task'))).join(', ') + '</p>';
       if (short.length) h += '<p style="margin:0"><b>' + esc(t('warnShort')) + '</b> ' + short.map(x => esc(x.t.title) + ' (' + countWords((state.tasks[x.t.id] || {}).resp && state.tasks[x.t.id].resp.text) + '/' + x.t.minWords + ')').join(', ') + '</p>';
       m.appendChild(el('div', { class: 'notice' }, h));
@@ -1106,6 +1125,7 @@
     STATIONS.forEach(st => {
       if (!stationVisible(st) || stationLocked(st)) return;
       const ts = taskList(st).filter(x => !isInfo(x)); if (!ts.length) return;
+      if (PRACTICE && CFG.startOverview && !stationTouched(st)) { h += '<tr><td>' + esc(st.title) + '</td><td colspan="' + (withPts ? 2 : 1) + '" class="small">' + esc(t('notOpenedCell')) + '</td></tr>'; return; }
       const done = ts.filter(x => ['done', 'teacher'].includes(status(x))).length;
       const auto = ts.filter(x => !isTeacher(x)), teach = ts.filter(isTeacher);
       let p = '';
@@ -1113,7 +1133,7 @@
       if (withPts && teach.length && !PRACTICE) p += (p ? ' + ' : '') + fmtPts(teach.reduce((s, x) => s + maxPts(x), 0)) + ' ' + (LANG === 'de' ? '(Lehrperson)' : '(teacher)');
       h += '<tr><td>' + esc(st.title) + '</td><td>' + done + ' / ' + ts.length + '</td>' + (withPts ? '<td class="n">' + p + '</td>' : '') + '</tr>';
     });
-    const tt = totals();
+    const tt = PRACTICE && CFG.startOverview ? totalsTouched() : totals();
     if (withPts) h += '<tr><th>' + esc(t('total')) + '</th><th></th><th class="n">' + fmtPts(tt.auto) + ' / ' + fmtPts(tt.autoMax) + '</th></tr>';
     h += '</tbody></table>';
     if (withPts && tt.open && !PRACTICE) h += '<p class="small" style="margin-top:8px">' + esc(t('pending', { n: fmtPts(tt.open) })) + '</p>';
@@ -1216,9 +1236,9 @@
   }
   function renderPracticeDone() {
     root.appendChild(header(false));
-    const m = el('main'), tt = totals(), pct = tt.autoMax ? Math.round(tt.auto / tt.autoMax * 100) : 0;
+    const m = el('main'), tt = totals(), tc = CFG.startOverview ? totalsTouched() : null, sh = tc || tt, pct = sh.autoMax ? Math.round(sh.auto / sh.autoMax * 100) : 0;
     const hk = pct >= 80 ? 'doneH' : pct >= 50 ? 'doneH2' : 'doneH3';
-    m.appendChild(el('section', { class: 'hero' }, '<h1>' + esc(t(hk)) + '</h1><p>' + tb('doneP', { a: fmtPts(tt.auto), b: fmtPts(tt.autoMax), p: pct }) + '</p>'));
+    m.appendChild(el('section', { class: 'hero' }, '<h1>' + esc(t(hk)) + '</h1><p>' + (tc ? tb('donePOv', { a: fmtPts(tc.auto), b: fmtPts(tc.autoMax), p: pct, n: tc.n, m: tc.m, u: S.partsName || 'parts', ude: S.partsNameDe || 'Teilen' }) : tb('doneP', { a: fmtPts(tt.auto), b: fmtPts(tt.autoMax), p: pct })) + '</p>'));
     const rt = el('section', { class: 'card' }, '<h2>' + esc(t('results')) + '</h2>' + resultTable(true));
     // Stationen in der Tabelle springen zur Auswertung
     $$('table.sum tbody tr', rt).forEach(tr => { const td = tr.querySelector('td'); if (!td) return; const st = STATIONS.find(x => x.title === td.textContent); if (st) td.innerHTML = '<a href="#rv-' + esc(st.id) + '">' + esc(st.title) + '</a>'; });
